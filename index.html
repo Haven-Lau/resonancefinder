@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IEM Resonance Finder & PEQ Tuner</title>
+  <!-- Google Fonts: Inter and Orbitron -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo-area">
+        <i data-lucide="waves" class="logo-icon"></i>
+        <div>
+          <h1>RESONANCE FINDER</h1>
+          <p class="subtitle">IEM Parametric EQ Calibration & Sweep Tool</p>
+        </div>
+      </div>
+      <div class="header-status">
+        <div class="audio-indicator" id="audioIndicator">
+          <span class="indicator-dot"></span>
+          <span class="indicator-text">Audio Engine Off</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-grid">
+      <!-- Left Column: Controls & Help -->
+      <section class="controls-column">
+        <!-- Generator Controls Card -->
+        <div class="glass-card card-audio-controls">
+          <div class="card-header">
+            <i data-lucide="radio" class="card-header-icon text-cyan"></i>
+            <h2>Tone Generator</h2>
+          </div>
+          
+          <div class="frequency-hero">
+            <div class="freq-value" id="currentFreqDisplay">1000.0</div>
+            <div class="freq-unit">Hz</div>
+          </div>
+
+          <div class="control-row">
+            <button id="togglePlayBtn" class="btn btn-primary btn-glow">
+              <i data-lucide="play" class="btn-icon"></i>
+              <span class="btn-text">Start Tone</span>
+            </button>
+            <button id="bypassEqBtn" class="btn btn-secondary">
+              <i data-lucide="shield-check" class="btn-icon"></i>
+              <span class="btn-text">Bypass EQ</span>
+            </button>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label"><i data-lucide="volume-2"></i> Master Volume</span>
+              <span class="slider-value" id="volumeVal">30%</span>
+            </div>
+            <input type="range" id="volumeSlider" min="0" max="100" value="30" class="custom-slider">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label"><i data-lucide="gauge"></i> Sweep Speed</span>
+              <span class="slider-value" id="speedVal">Medium</span>
+            </div>
+            <input type="range" id="speedSlider" min="1" max="5" value="3" class="custom-slider">
+          </div>
+        </div>
+
+        <!-- Shortcuts Help Card -->
+        <div class="glass-card card-shortcuts">
+          <div class="card-header">
+            <i data-lucide="keyboard" class="card-header-icon text-purple"></i>
+            <h2>Keyboard Shortcuts</h2>
+          </div>
+          <div class="shortcut-list">
+            <div class="shortcut-item">
+              <div class="key-wrapper">
+                <kbd class="key">←</kbd>
+                <kbd class="key">→</kbd>
+              </div>
+              <span class="shortcut-desc">Hold to sweep frequencies slowly</span>
+            </div>
+            <div class="shortcut-item">
+              <div class="key-wrapper">
+                <kbd class="key">↑</kbd>
+                <kbd class="key">↓</kbd>
+              </div>
+              <span class="shortcut-desc">Adjust filter gain at sweep freq (creates filter if none exists)</span>
+            </div>
+            <div class="shortcut-item">
+              <div class="key-wrapper">
+                <kbd class="key">W</kbd>
+                <kbd class="key">S</kbd>
+              </div>
+              <span class="shortcut-desc">Increase (narrower) / Decrease (wider) Q factor of active filter</span>
+            </div>
+            <div class="shortcut-item">
+              <div class="key-wrapper">
+                <kbd class="key">Space</kbd>
+              </div>
+              <span class="shortcut-desc">Toggle tone generator play/pause</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Visualizer & Table -->
+      <section class="visualizer-column">
+        <!-- Visualizer Chart Card -->
+        <div class="glass-card card-chart">
+          <div class="chart-container">
+            <canvas id="eqChart" width="800" height="360"></canvas>
+            <div class="chart-tooltip" id="chartTooltip" style="display: none;"></div>
+          </div>
+        </div>
+
+        <!-- Filters Table Card -->
+        <div class="glass-card card-filters">
+          <div class="card-header filter-list-header">
+            <div class="header-left">
+              <i data-lucide="sliders" class="card-header-icon text-cyan"></i>
+              <h2>Active Parametric Filters</h2>
+            </div>
+            <button id="clearFiltersBtn" class="btn btn-danger-text btn-sm">
+              <i data-lucide="trash-2"></i> Clear All
+            </button>
+          </div>
+          
+          <div class="table-scroll-container">
+            <table class="filters-table" id="filtersTable">
+              <thead>
+                <tr>
+                  <th width="8%">Band</th>
+                  <th width="28%">Frequency (Hz)</th>
+                  <th width="24%">Gain (dB)</th>
+                  <th width="24%">Q Factor</th>
+                  <th width="8%">Bypass</th>
+                  <th width="8%">Delete</th>
+                </tr>
+              </thead>
+              <tbody id="filtersTableBody">
+                <tr class="empty-state-row">
+                  <td colspan="6" class="table-empty-state">
+                    <i data-lucide="info" class="empty-icon"></i>
+                    <p>No filters active. Hold Left/Right to find a resonance, then press Up/Down to create a filter.</p>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Export & Share Card -->
+        <div class="glass-card card-export">
+          <div class="card-header">
+            <i data-lucide="download" class="card-header-icon text-green"></i>
+            <h2>Export PEQ Profile</h2>
+          </div>
+          <p class="export-desc">Copy this profile directly into Equalizer APO, Peace EQ, or autoEQ-compatible programs.</p>
+          <div class="export-container">
+            <textarea id="apoConfigOutput" readonly class="apo-output-textarea" placeholder="Equalizer APO configuration will appear here once filters are created..."></textarea>
+            <div class="export-actions">
+              <button id="copyApoBtn" class="btn btn-secondary btn-sm btn-action">
+                <i data-lucide="copy" class="btn-icon"></i> Copy APO Config
+              </button>
+              <button id="exportJsonBtn" class="btn btn-secondary btn-sm btn-action">
+                <i data-lucide="file-json" class="btn-icon"></i> Export JSON
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
