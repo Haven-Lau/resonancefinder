@@ -741,12 +741,14 @@ function updateSweep(time) {
   
   let freqChanged = false;
   
-  // Map sweep speed slider (1 to 5) to logarithmic multiplier factor per frame
-  // At 60 FPS:
-  // Speed 1: ~1.002 (Slowest)
-  // Speed 3: ~1.008 (Default Medium)
-  // Speed 5: ~1.018 (Fastest)
-  const factor = 0.002 + (sweepSpeed * 0.0032);
+  // Map sweep speed slider (1 to 5) to exact factor per frame (at 60 FPS):
+  // Speed 1 (Very Slow): 0.00008 (~0.5% change per second, extremely precise for high-Q peaks)
+  // Speed 2 (Slow):      0.00020 (~1.2% change per second)
+  // Speed 3 (Medium):    0.00050 (~3.0% change per second)
+  // Speed 4 (Fast):      0.00150 (~9.4% change per second)
+  // Speed 5 (Very Fast):  0.00400 (~27.0% change per second)
+  const speedFactors = [0.00008, 0.00020, 0.00050, 0.00150, 0.00400];
+  const factor = speedFactors[sweepSpeed - 1] || 0.00050;
   
   if (keysPressed['ArrowRight']) {
     activeFreq = Math.min(20000, activeFreq * (1 + factor));
