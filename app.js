@@ -17,6 +17,29 @@ const keysPressed = {};
 let audioCtx = null;
 let oscillatorNode = null;
 let masterGain = null;
+let sourceGainNode = null;
+
+// Sweep Assist Panel State
+let activeTab = 'tab-multitone';
+let isMultiToneEnabled = false;
+let multiToneCount = 5;
+let multiToneSpacing = 2; // 1=1/12, 2=1/6, 3=1/4, 4=1/3 Octave
+let multiToneSoloIndex = -1; // -1 for none, or 0 to multiToneCount-1
+
+// Audio Nodes for Assist Modes
+let multiToneOscillators = [];
+let multiToneGains = [];
+
+// Binary Search Wizard State
+let binarySearchActive = false;
+let binaryMinFreq = 4000;
+let binaryMaxFreq = 10000;
+let binaryCurrentRange = [4000, 10000];
+let binaryCurrentStep = 0;
+let binaryMaxSteps = 6;
+let binaryToneAFreq = 0;
+let binaryToneBFreq = 0;
+let binaryActiveTone = 'A'; // 'A' or 'B'
 
 // Color Palette for filters
 const filterColors = [
@@ -57,27 +80,65 @@ const exportJsonBtn = document.getElementById('exportJsonBtn');
 // 1. Audio Engine Initialization & Controls
 // ----------------------------------------------------
 
+
+
+function getMultiToneFrequencies() {
+  const center = activeFreq;
+  const spacingFactors = [1/12, 1/6, 1/4, 1/3];
+  const s = spacingFactors[multiToneSpacing - 1] || 1/6;
+  
+  if (multiToneCount === 3) {
+    return [
+      center * Math.pow(2, -s),
+      center,
+      center * Math.pow(2, s)
+    ];
+  } else {
+    return [
+      center * Math.pow(2, -2*s),
+      center * Math.pow(2, -s),
+      center,
+      center * Math.pow(2, s),
+      center * Math.pow(2, 2*s)
+    ];
+  }
+}
+
+function cleanupActiveSources() {
+  if (oscillatorNode) {
+    try { oscillatorNode.stop(); } catch (e) {}
+    oscillatorNode.disconnect();
+    oscillatorNode = null;
+  }
+
+  multiToneOscillators.forEach(osc => {
+    try { osc.stop(); } catch (e) {}
+    osc.disconnect();
+  });
+  multiToneOscillators = [];
+  multiToneGains.forEach(g => {
+    g.disconnect();
+  });
+  multiToneGains = [];
+}
+
 function initAudio() {
   if (audioCtx) return;
   
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   
-  // Create nodes
-  oscillatorNode = audioCtx.createOscillator();
-  oscillatorNode.type = 'sine';
-  oscillatorNode.frequency.value = activeFreq;
+  // Create master routing nodes
+  sourceGainNode = audioCtx.createGain();
+  sourceGainNode.gain.value = 1.0;
   
   masterGain = audioCtx.createGain();
   masterGain.gain.value = 0; // Start muted
   
-  // Rebuild filter chain routing
+  // Rebuild the audio routing graph
   rebuildAudioGraph();
   
-  // Connect master gain to output destination
+  // Connect master gain to physical destination output
   masterGain.connect(audioCtx.destination);
-  
-  // Start oscillator
-  oscillatorNode.start();
   
   updateAudioIndicator();
 }
@@ -93,22 +154,55 @@ function updateAudioIndicator() {
 }
 
 function rebuildAudioGraph() {
-  if (!audioCtx || !oscillatorNode) return;
+  if (!audioCtx) return;
   
-  // Disconnect oscillator and all current filter connections
-  oscillatorNode.disconnect();
+  // 1. Terminate and cleanup existing source nodes to prevent leakages/clashes
+  cleanupActiveSources();
+  
+  // 2. Clear old filters connections
+  if (sourceGainNode) {
+    sourceGainNode.disconnect();
+  }
   filters.forEach(f => {
     if (f.audioNode) {
-      f.audioNode.disconnect();
+      try { f.audioNode.disconnect(); } catch (e) {}
       f.audioNode = null;
     }
   });
   
-  let prevNode = oscillatorNode;
+  // 3. Setup and connect current source mode to sourceGainNode
+  if (isMultiToneEnabled) {
+    const freqs = getMultiToneFrequencies();
+    for (let i = 0; i < multiToneCount; i++) {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freqs[i];
+      
+      const gainNode = audioCtx.createGain();
+      const baseGain = 1.0 / Math.sqrt(multiToneCount);
+      const isSoloActive = (multiToneSoloIndex !== -1);
+      gainNode.gain.value = isSoloActive ? (multiToneSoloIndex === i ? 1.0 : 0.0) : baseGain;
+      
+      osc.connect(gainNode);
+      gainNode.connect(sourceGainNode);
+      osc.start();
+      
+      multiToneOscillators.push(osc);
+      multiToneGains.push(gainNode);
+    }
+  } else {
+    oscillatorNode = audioCtx.createOscillator();
+    oscillatorNode.type = 'sine';
+    oscillatorNode.frequency.value = activeFreq;
+    oscillatorNode.connect(sourceGainNode);
+    oscillatorNode.start();
+  }
   
-  // Build serial filter chain for active filters
+  // 4. Rebuild serial PEQ filter chain routing from sourceGainNode to masterGain
+  let prevNode = sourceGainNode;
+  
   filters.forEach(f => {
-    if (f.bypassed || eqBypassed) return; // Skip if filter is bypassed or global EQ bypass is on
+    if (f.bypassed || eqBypassed) return;
     
     const node = audioCtx.createBiquadFilter();
     node.type = 'peaking';
@@ -121,8 +215,30 @@ function rebuildAudioGraph() {
     prevNode = node;
   });
   
-  // Connect the last node in the chain to the master gain node
   prevNode.connect(masterGain);
+}
+
+function syncActiveFrequency() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  
+  if (isMultiToneEnabled) {
+    const freqs = getMultiToneFrequencies();
+    for (let i = 0; i < multiToneCount; i++) {
+      if (multiToneOscillators[i]) {
+        multiToneOscillators[i].frequency.setValueAtTime(freqs[i], now);
+      }
+    }
+  } else {
+    if (oscillatorNode) {
+      oscillatorNode.frequency.setValueAtTime(activeFreq, now);
+    }
+  }
+  
+  if (isPlaying && masterGain) {
+    const targetVol = getSafeVolume();
+    masterGain.gain.setTargetAtTime(targetVol, now, 0.01);
+  }
 }
 
 function getSafeVolume() {
@@ -141,12 +257,10 @@ function togglePlay() {
   }
   
   if (isPlaying) {
-    // Fade out to avoid clicks
     masterGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
     isPlaying = false;
     togglePlayBtn.innerHTML = '<i data-lucide="play" class="btn-icon"></i><span class="btn-text">Start Tone</span>';
   } else {
-    // Fade in to target volume
     const targetVol = getSafeVolume();
     masterGain.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.015);
     isPlaying = true;
@@ -416,6 +530,8 @@ function drawChart() {
     ctx.fillText(label, x, height - padBottom + 8);
   });
   
+
+
   // 4. Draw Individual Filter Response Curves
   filters.forEach(f => {
     if (f.bypassed || eqBypassed) return;
@@ -532,6 +648,7 @@ function drawChart() {
 
 function updateFrequencyDisplay() {
   currentFreqDisplay.innerText = activeFreq.toFixed(1);
+  renderSoloButtons();
 }
 
 function updateFiltersTable() {
@@ -589,9 +706,7 @@ function updateFiltersTable() {
         activeFreq = f.freq;
         updateFrequencyDisplay();
         
-        if (oscillatorNode && audioCtx) {
-          oscillatorNode.frequency.setValueAtTime(activeFreq, audioCtx.currentTime);
-        }
+        syncActiveFrequency();
         
         updateFiltersTable();
         drawChart();
@@ -617,9 +732,7 @@ function updateFiltersTable() {
         if (filter.id === activeFilterId) {
           activeFreq = filter.freq;
           updateFrequencyDisplay();
-          if (oscillatorNode && audioCtx) {
-            oscillatorNode.frequency.setValueAtTime(activeFreq, audioCtx.currentTime);
-          }
+          syncActiveFrequency();
         }
       } else if (type === 'gain') {
         filter.gain = Math.max(-20, Math.min(20, val));
@@ -729,12 +842,250 @@ function exportJson() {
 }
 
 // ----------------------------------------------------
+// 5a. Sweep Assist UI & Wizard Controllers
+// ----------------------------------------------------
+
+function renderSoloButtons() {
+  const container = document.getElementById('soloButtonsContainer');
+  if (!container) return;
+  
+  container.innerHTML = '';
+  
+  if (!isMultiToneEnabled) {
+    container.innerHTML = '<span class="text-muted" style="font-size: 0.78rem;">Enable Multi-Tone Mode first.</span>';
+    return;
+  }
+  
+  const freqs = getMultiToneFrequencies();
+  
+  // "All" button
+  const allRow = document.createElement('div');
+  allRow.className = 'solo-row';
+  
+  const allBtn = document.createElement('button');
+  allBtn.className = `solo-btn ${multiToneSoloIndex === -1 ? 'active' : ''}`;
+  allBtn.innerText = 'ALL';
+  allBtn.addEventListener('click', () => {
+    multiToneSoloIndex = -1;
+    rebuildAudioGraph();
+    renderSoloButtons();
+  });
+  allRow.appendChild(allBtn);
+  
+  // Add placeholder spacer to align with other rows
+  const spacer = document.createElement('div');
+  spacer.className = 'solo-btn-spacer';
+  allRow.appendChild(spacer);
+  
+  container.appendChild(allRow);
+  
+  // Individual tone buttons
+  for (let i = 0; i < multiToneCount; i++) {
+    const row = document.createElement('div');
+    row.className = 'solo-row';
+    
+    const btn = document.createElement('button');
+    btn.className = `solo-btn ${multiToneSoloIndex === i ? 'active' : ''}`;
+    btn.innerText = `T${i+1}: ${Math.round(freqs[i])}Hz`;
+    btn.addEventListener('click', () => {
+      if (multiToneSoloIndex === i) {
+        multiToneSoloIndex = -1;
+      } else {
+        multiToneSoloIndex = i;
+      }
+      rebuildAudioGraph();
+      renderSoloButtons();
+      drawChart();
+    });
+    row.appendChild(btn);
+    
+    // "+" button to add filter at this frequency
+    const addBtn = document.createElement('button');
+    addBtn.className = 'btn btn-secondary btn-icon-only';
+    addBtn.innerHTML = '<i data-lucide="plus"></i>';
+    addBtn.title = `Add filter at ${Math.round(freqs[i])}Hz`;
+    addBtn.addEventListener('click', () => {
+      const freq = Math.round(freqs[i]);
+      const filter = createFilter(freq, 0, 3.0);
+      activeFilterId = filter.id;
+      
+      updateFiltersTable();
+      drawChart();
+      updateApoExport();
+    });
+    row.appendChild(addBtn);
+    
+    container.appendChild(row);
+  }
+  
+  // Re-run lucide to render the '+' icons in dynamically created buttons
+  lucide.createIcons();
+}
+
+function getLogMidpoint(f1, f2) {
+  return Math.sqrt(f1 * f2);
+}
+
+function startBinarySearch() {
+  const minInput = document.getElementById('binaryMinFreq');
+  const maxInput = document.getElementById('binaryMaxFreq');
+  
+  const minF = parseFloat(minInput.value);
+  const maxF = parseFloat(maxInput.value);
+  
+  if (isNaN(minF) || isNaN(maxF) || minF >= maxF || minF < 20 || maxF > 20000) {
+    alert("Please enter a valid frequency range between 20 Hz and 20,000 Hz (Min must be less than Max).");
+    return;
+  }
+  
+  binaryMinFreq = minF;
+  binaryMaxFreq = maxF;
+  binaryCurrentRange = [minF, maxF];
+  binaryCurrentStep = 1;
+  binarySearchActive = true;
+  
+  // Hide setup, show active step view
+  document.getElementById('binaryStartView').style.display = 'none';
+  document.getElementById('binaryActiveView').style.display = 'block';
+  document.getElementById('binaryResultView').style.display = 'none';
+  
+  // Automatically start audio if it's paused, for smooth UX
+  if (!isPlaying) {
+    togglePlay();
+  }
+  
+  updateBinarySearchStep();
+}
+
+function updateBinarySearchStep() {
+  const [L, R] = binaryCurrentRange;
+  const M = getLogMidpoint(L, R);
+  
+  // Calculate test points Tone A and Tone B
+  binaryToneAFreq = Math.round(getLogMidpoint(L, M) * 10) / 10;
+  binaryToneBFreq = Math.round(getLogMidpoint(M, R) * 10) / 10;
+  
+  document.getElementById('toneAFreqVal').innerText = Math.round(binaryToneAFreq);
+  document.getElementById('toneBFreqVal').innerText = Math.round(binaryToneBFreq);
+  document.getElementById('binaryStepInfo').innerText = `Step ${binaryCurrentStep} of ${binaryMaxSteps}`;
+  
+  const progressPct = ((binaryCurrentStep - 1) / binaryMaxSteps) * 100;
+  document.getElementById('binaryProgressFill').style.width = `${progressPct}%`;
+  
+  // Play Tone A by default at start of step
+  binaryActiveTone = 'A';
+  activeFreq = binaryToneAFreq;
+  updateFrequencyDisplay();
+  syncActiveFrequency();
+  drawChart();
+  
+  updateBinaryToneButtons();
+}
+
+function updateBinaryToneButtons() {
+  const playA = document.getElementById('playToneABtn');
+  const playB = document.getElementById('playToneBBtn');
+  
+  if (binaryActiveTone === 'A') {
+    playA.classList.add('active');
+    playB.classList.remove('active');
+  } else {
+    playA.classList.remove('active');
+    playB.classList.add('active');
+  }
+}
+
+function selectBinaryTone(tone) {
+  binaryActiveTone = tone;
+  activeFreq = (tone === 'A') ? binaryToneAFreq : binaryToneBFreq;
+  updateFrequencyDisplay();
+  syncActiveFrequency();
+  drawChart();
+  updateBinaryToneButtons();
+}
+
+function chooseBinaryOption(option) {
+  const [L, R] = binaryCurrentRange;
+  const M = getLogMidpoint(L, R);
+  
+  if (option === 'A') {
+    // New range is left half: [L, M]
+    binaryCurrentRange = [L, M];
+  } else if (option === 'B') {
+    // New range is right half: [M, R]
+    binaryCurrentRange = [M, R];
+  } else if (option === 'Equal') {
+    // New range is middle region: [Tone A Freq, Tone B Freq]
+    binaryCurrentRange = [binaryToneAFreq, binaryToneBFreq];
+  }
+  
+  // Check completion: finished if max steps reached or if range is narrower than 20 Hz
+  if (binaryCurrentStep >= binaryMaxSteps || (binaryCurrentRange[1] - binaryCurrentRange[0]) < 20) {
+    const finalFreq = Math.round(getLogMidpoint(binaryCurrentRange[0], binaryCurrentRange[1]) * 10) / 10;
+    showBinaryResult(finalFreq);
+  } else {
+    binaryCurrentStep++;
+    updateBinarySearchStep();
+  }
+}
+
+function cancelBinarySearch() {
+  binarySearchActive = false;
+  
+  document.getElementById('binaryStartView').style.display = 'block';
+  document.getElementById('binaryActiveView').style.display = 'none';
+  document.getElementById('binaryResultView').style.display = 'none';
+  
+  // Rebuild graph to normal mode
+  rebuildAudioGraph();
+  drawChart();
+}
+
+function showBinaryResult(freq) {
+  binarySearchActive = false;
+  
+  document.getElementById('binaryActiveView').style.display = 'none';
+  document.getElementById('binaryResultView').style.display = 'block';
+  document.getElementById('binaryResultFreq').innerText = Math.round(freq);
+  
+  activeFreq = freq;
+  updateFrequencyDisplay();
+  
+  // Stop multi-tone and revert to single sine for the final frequency
+  isMultiToneEnabled = false;
+  const mtToggle = document.getElementById('multiToneToggle');
+  if (mtToggle) mtToggle.checked = false;
+  
+  rebuildAudioGraph();
+  syncActiveFrequency();
+  drawChart();
+}
+
+function createBinaryFilter() {
+  const filter = createFilter(activeFreq, 0, 3.0); // Create with 0dB gain and standard Q=3
+  activeFilterId = filter.id;
+  
+  updateFiltersTable();
+  drawChart();
+  updateApoExport();
+  
+  // Exit wizard
+  cancelBinarySearch();
+}
+
+// ----------------------------------------------------
 // 6. Keyboard Interactions & Smooth Sweeper Loop
 // ----------------------------------------------------
 
 let lastSweepTime = 0;
 
 function updateSweep(time) {
+  if (binarySearchActive) {
+    lastSweepTime = time;
+    requestAnimationFrame(updateSweep);
+    return;
+  }
+
   if (lastSweepTime === 0) lastSweepTime = time;
   const dt = time - lastSweepTime;
   lastSweepTime = time;
@@ -762,10 +1113,7 @@ function updateSweep(time) {
   if (freqChanged) {
     updateFrequencyDisplay();
     
-    // Update live oscillator
-    if (oscillatorNode && audioCtx) {
-      oscillatorNode.frequency.setValueAtTime(activeFreq, audioCtx.currentTime);
-    }
+    syncActiveFrequency();
     
     // Highlight nearest filter automatically when scanning
     updateActiveFilterSelection();
@@ -779,6 +1127,11 @@ function updateSweep(time) {
 
 // Handle global key events
 window.addEventListener('keydown', (e) => {
+  if (binarySearchActive && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 's', 'W', 'S'].includes(e.key)) {
+    e.preventDefault();
+    return;
+  }
+
   // Prevent browser scrolling and default actions for program keys
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'w', 's', 'W', 'S'].includes(e.key)) {
     e.preventDefault();
@@ -818,6 +1171,8 @@ window.addEventListener('keyup', (e) => {
 let isDraggingChart = false;
 
 function handleChartInteraction(e) {
+  if (binarySearchActive) return;
+
   const rect = canvas.getBoundingClientRect();
   const x = e.clientX - rect.left;
   
@@ -833,9 +1188,7 @@ function handleChartInteraction(e) {
     
     updateFrequencyDisplay();
     
-    if (oscillatorNode && audioCtx) {
-      oscillatorNode.frequency.setValueAtTime(activeFreq, audioCtx.currentTime);
-    }
+    syncActiveFrequency();
     
     updateActiveFilterSelection();
     updateFiltersTable();
@@ -943,6 +1296,87 @@ window.addEventListener('resize', resizeCanvas);
 document.addEventListener('DOMContentLoaded', () => {
   lucide.createIcons();
   updateFrequencyDisplay();
+  renderSoloButtons();
   resizeCanvas();
+  
+  // Tab switching setup
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      
+      btn.classList.add('active');
+      const tabId = btn.getAttribute('data-tab');
+      document.getElementById(tabId).classList.add('active');
+      activeTab = tabId;
+      
+      if (tabId !== 'tab-binary' && binarySearchActive) {
+        cancelBinarySearch();
+      }
+    });
+  });
+  
+  // Multi Tone controls
+  const multiToneToggle = document.getElementById('multiToneToggle');
+  const multiToneCountSelect = document.getElementById('multiToneCount');
+  const multiToneSpacingSlider = document.getElementById('multiToneSpacingSlider');
+  const multiToneSpacingVal = document.getElementById('multiToneSpacingVal');
+  
+  if (multiToneToggle) {
+    multiToneToggle.addEventListener('change', (e) => {
+      isMultiToneEnabled = e.target.checked;
+      multiToneSoloIndex = -1;
+      rebuildAudioGraph();
+      renderSoloButtons();
+      drawChart();
+    });
+  }
+  
+  if (multiToneCountSelect) {
+    multiToneCountSelect.addEventListener('change', (e) => {
+      multiToneCount = parseInt(e.target.value);
+      multiToneSoloIndex = -1;
+      rebuildAudioGraph();
+      renderSoloButtons();
+      drawChart();
+    });
+  }
+  
+  if (multiToneSpacingSlider) {
+    multiToneSpacingSlider.addEventListener('input', (e) => {
+      multiToneSpacing = parseInt(e.target.value);
+      const labels = ['1/12 Octave', '1/6 Octave', '1/4 Octave', '1/3 Octave'];
+      if (multiToneSpacingVal) multiToneSpacingVal.innerText = labels[multiToneSpacing - 1];
+      
+      rebuildAudioGraph();
+      renderSoloButtons();
+      drawChart();
+    });
+  }
+  
+  // Binary Wizard setup
+  const startBinaryBtn = document.getElementById('startBinaryBtn');
+  const chooseABtn = document.getElementById('chooseABtn');
+  const chooseEqualBtn = document.getElementById('chooseEqualBtn');
+  const chooseBBtn = document.getElementById('chooseBBtn');
+  const playToneABtn = document.getElementById('playToneABtn');
+  const playToneBBtn = document.getElementById('playToneBBtn');
+  const cancelBinaryBtn = document.getElementById('cancelBinaryBtn');
+  const createBinaryFilterBtn = document.getElementById('createBinaryFilterBtn');
+  const restartBinaryBtn = document.getElementById('restartBinaryBtn');
+  
+  if (startBinaryBtn) startBinaryBtn.addEventListener('click', startBinarySearch);
+  if (chooseABtn) chooseABtn.addEventListener('click', () => chooseBinaryOption('A'));
+  if (chooseEqualBtn) chooseEqualBtn.addEventListener('click', () => chooseBinaryOption('Equal'));
+  if (chooseBBtn) chooseBBtn.addEventListener('click', () => chooseBinaryOption('B'));
+  if (playToneABtn) playToneABtn.addEventListener('click', () => selectBinaryTone('A'));
+  if (playToneBBtn) playToneBBtn.addEventListener('click', () => selectBinaryTone('B'));
+  if (cancelBinaryBtn) cancelBinaryBtn.addEventListener('click', cancelBinarySearch);
+  if (createBinaryFilterBtn) createBinaryFilterBtn.addEventListener('click', createBinaryFilter);
+  if (restartBinaryBtn) restartBinaryBtn.addEventListener('click', () => {
+    document.getElementById('binaryStartView').style.display = 'block';
+    document.getElementById('binaryResultView').style.display = 'none';
+  });
+  
   requestAnimationFrame(updateSweep);
 });
