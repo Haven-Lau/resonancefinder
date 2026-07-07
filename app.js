@@ -1099,7 +1099,10 @@ function updateSweep(time) {
   // Speed 4 (Fast):      0.00150 (~9.4% change per second)
   // Speed 5 (Very Fast):  0.00400 (~27.0% change per second)
   const speedFactors = [0.00008, 0.00020, 0.00050, 0.00150, 0.00400];
-  const factor = speedFactors[sweepSpeed - 1] || 0.00050;
+  let factor = speedFactors[sweepSpeed - 1] || 0.00050;
+  if (keysPressed['Shift']) {
+    factor *= 4;
+  }
   
   if (keysPressed['ArrowRight']) {
     activeFreq = Math.min(20000, activeFreq * (1 + factor));
@@ -1137,6 +1140,8 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
   }
   
+  keysPressed['Shift'] = e.shiftKey;
+  
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     keysPressed[e.key] = true;
   }
@@ -1161,6 +1166,11 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     keysPressed[e.key] = false;
+  }
+  if (e.key === 'Shift') {
+    keysPressed['Shift'] = false;
+  } else {
+    keysPressed['Shift'] = e.shiftKey;
   }
 });
 
