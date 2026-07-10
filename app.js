@@ -30,16 +30,18 @@ let multiToneSoloIndex = -1; // -1 for none, or 0 to multiToneCount-1
 let multiToneOscillators = [];
 let multiToneGains = [];
 
-// Binary Search Wizard State
-let binarySearchActive = false;
-let binaryMinFreq = 4000;
-let binaryMaxFreq = 10000;
-let binaryCurrentRange = [4000, 10000];
-let binaryCurrentStep = 0;
-let binaryMaxSteps = 6;
-let binaryToneAFreq = 0;
-let binaryToneBFreq = 0;
-let binaryActiveTone = 'A'; // 'A' or 'B'
+// Resonance Mapper Wizard State
+let mapperActive = false;
+let mapperMinFreq = 4000;
+let mapperMaxFreq = 10000;
+let mapperNumPoints = 8;
+let mapperFrequencies = [];
+let mapperAdjacentGradients = []; // length N-1
+let mapperDistance2Gradients = []; // length N-2
+let mapperCurrentStep = 0; // 0 to 2*N - 4 (total 2N-3 steps)
+let mapperActiveTone = 'A'; // 'A' or 'B'
+let mapperLoudness = [];
+let mapperAlternateInterval = null;
 
 // Color Palette for filters
 const filterColors = [
@@ -922,155 +924,361 @@ function renderSoloButtons() {
   lucide.createIcons();
 }
 
-function getLogMidpoint(f1, f2) {
-  return Math.sqrt(f1 * f2);
+function startAlternateTimer() {
+  stopAlternateTimer();
+  mapperAlternateInterval = setInterval(() => {
+    if (!mapperActive) {
+      stopAlternateTimer();
+      return;
+    }
+    const nextTone = (mapperActiveTone === 'A') ? 'B' : 'A';
+    selectMapperTone(nextTone);
+  }, 800);
 }
 
-function startBinarySearch() {
-  const minInput = document.getElementById('binaryMinFreq');
-  const maxInput = document.getElementById('binaryMaxFreq');
+function stopAlternateTimer() {
+  if (mapperAlternateInterval) {
+    clearInterval(mapperAlternateInterval);
+    mapperAlternateInterval = null;
+  }
+}
+
+function startMapper() {
+  const minInput = document.getElementById('mapperMinFreq');
+  const maxInput = document.getElementById('mapperMaxFreq');
+  const numPointsInput = document.getElementById('mapperNumPoints');
+  
+  if (!minInput || !maxInput || !numPointsInput) return;
   
   const minF = parseFloat(minInput.value);
   const maxF = parseFloat(maxInput.value);
+  const numP = parseInt(numPointsInput.value);
   
   if (isNaN(minF) || isNaN(maxF) || minF >= maxF || minF < 20 || maxF > 20000) {
     alert("Please enter a valid frequency range between 20 Hz and 20,000 Hz (Min must be less than Max).");
     return;
   }
   
-  binaryMinFreq = minF;
-  binaryMaxFreq = maxF;
-  binaryCurrentRange = [minF, maxF];
-  binaryCurrentStep = 1;
-  binarySearchActive = true;
+  if (isNaN(numP) || numP < 4 || numP > 15) {
+    alert("Please enter a valid number of test points between 4 and 15.");
+    return;
+  }
   
-  // Hide setup, show active step view
-  document.getElementById('binaryStartView').style.display = 'none';
-  document.getElementById('binaryActiveView').style.display = 'block';
-  document.getElementById('binaryResultView').style.display = 'none';
+  mapperMinFreq = minF;
+  mapperMaxFreq = maxF;
+  mapperNumPoints = numP;
+  mapperCurrentStep = 0;
+  mapperActive = true;
+  mapperAdjacentGradients = [];
+  mapperDistance2Gradients = [];
+  mapperLoudness = [];
+  
+  // Generate N logarithmically spaced frequencies
+  mapperFrequencies = [];
+  for (let i = 0; i < mapperNumPoints; i++) {
+    const freq = minF * Math.pow(maxF / minF, i / (mapperNumPoints - 1));
+    mapperFrequencies.push(Math.round(freq * 10) / 10);
+  }
+  
+  // Hide start view, show active step view
+  document.getElementById('mapperStartView').style.display = 'none';
+  document.getElementById('mapperActiveView').style.display = 'block';
+  document.getElementById('mapperResultView').style.display = 'none';
+  
+  // Make sure normal multi-tone mode is off during wizard sweeps
+  isMultiToneEnabled = false;
+  const mtToggle = document.getElementById('multiToneToggle');
+  if (mtToggle) mtToggle.checked = false;
   
   // Automatically start audio if it's paused, for smooth UX
   if (!isPlaying) {
     togglePlay();
   }
   
-  updateBinarySearchStep();
+  // Set up alternating timer if checked
+  const autoAlt = document.getElementById('mapperAutoAlternate');
+  if (autoAlt && autoAlt.checked) {
+    startAlternateTimer();
+  } else {
+    stopAlternateTimer();
+  }
+  
+  updateMapperStep();
 }
 
-function updateBinarySearchStep() {
-  const [L, R] = binaryCurrentRange;
-  const M = getLogMidpoint(L, R);
+function updateMapperStep() {
+  const j = mapperCurrentStep;
+  const N = mapperNumPoints;
+  let idxA, idxB;
+  let isAdjacent = true;
   
-  // Calculate test points Tone A and Tone B
-  binaryToneAFreq = Math.round(getLogMidpoint(L, M) * 10) / 10;
-  binaryToneBFreq = Math.round(getLogMidpoint(M, R) * 10) / 10;
+  if (j < N - 1) {
+    idxA = j;
+    idxB = j + 1;
+    isAdjacent = true;
+  } else {
+    const k = j - (N - 1);
+    idxA = k;
+    idxB = k + 2;
+    isAdjacent = false;
+  }
   
-  document.getElementById('toneAFreqVal').innerText = Math.round(binaryToneAFreq);
-  document.getElementById('toneBFreqVal').innerText = Math.round(binaryToneBFreq);
-  document.getElementById('binaryStepInfo').innerText = `Step ${binaryCurrentStep} of ${binaryMaxSteps}`;
+  const toneAFreq = mapperFrequencies[idxA];
+  const toneBFreq = mapperFrequencies[idxB];
+  const totalSteps = (N - 1) + (N - 2);
   
-  const progressPct = ((binaryCurrentStep - 1) / binaryMaxSteps) * 100;
-  document.getElementById('binaryProgressFill').style.width = `${progressPct}%`;
+  document.getElementById('mapperToneAFreqVal').innerText = Math.round(toneAFreq);
+  document.getElementById('mapperToneBFreqVal').innerText = Math.round(toneBFreq);
   
-  // Play Tone A by default at start of step
-  binaryActiveTone = 'A';
-  activeFreq = binaryToneAFreq;
+  const stepTypeLabel = isAdjacent ? "(Adjacent Pair)" : "(Step-2 Bridge)";
+  document.getElementById('mapperStepInfo').innerText = `Step ${j + 1} of ${totalSteps} ${stepTypeLabel}`;
+  
+  const progressPct = (j / totalSteps) * 100;
+  document.getElementById('mapperProgressFill').style.width = `${progressPct}%`;
+  
+  // Default to Tone A on step start
+  mapperActiveTone = 'A';
+  activeFreq = toneAFreq;
   updateFrequencyDisplay();
   syncActiveFrequency();
   drawChart();
   
-  updateBinaryToneButtons();
+  updateMapperToneButtons();
 }
 
-function updateBinaryToneButtons() {
-  const playA = document.getElementById('playToneABtn');
-  const playB = document.getElementById('playToneBBtn');
+function updateMapperToneButtons() {
+  const playA = document.getElementById('playMapperToneABtn');
+  const playB = document.getElementById('playMapperToneBBtn');
   
-  if (binaryActiveTone === 'A') {
-    playA.classList.add('active');
-    playB.classList.remove('active');
-  } else {
-    playA.classList.remove('active');
-    playB.classList.add('active');
+  if (playA && playB) {
+    if (mapperActiveTone === 'A') {
+      playA.classList.add('active');
+      playB.classList.remove('active');
+    } else {
+      playA.classList.remove('active');
+      playB.classList.add('active');
+    }
   }
 }
 
-function selectBinaryTone(tone) {
-  binaryActiveTone = tone;
-  activeFreq = (tone === 'A') ? binaryToneAFreq : binaryToneBFreq;
+function selectMapperTone(tone) {
+  mapperActiveTone = tone;
+  const j = mapperCurrentStep;
+  const N = mapperNumPoints;
+  let idxA, idxB;
+  if (j < N - 1) {
+    idxA = j;
+    idxB = j + 1;
+  } else {
+    const k = j - (N - 1);
+    idxA = k;
+    idxB = k + 2;
+  }
+  activeFreq = (tone === 'A') ? mapperFrequencies[idxA] : mapperFrequencies[idxB];
+  
   updateFrequencyDisplay();
   syncActiveFrequency();
   drawChart();
-  updateBinaryToneButtons();
+  updateMapperToneButtons();
 }
 
-function chooseBinaryOption(option) {
-  const [L, R] = binaryCurrentRange;
-  const M = getLogMidpoint(L, R);
+function chooseMapperGradient(value) {
+  const j = mapperCurrentStep;
+  const N = mapperNumPoints;
+  const totalSteps = (N - 1) + (N - 2);
   
-  if (option === 'A') {
-    // New range is left half: [L, M]
-    binaryCurrentRange = [L, M];
-  } else if (option === 'B') {
-    // New range is right half: [M, R]
-    binaryCurrentRange = [M, R];
-  } else if (option === 'Equal') {
-    // New range is middle region: [Tone A Freq, Tone B Freq]
-    binaryCurrentRange = [binaryToneAFreq, binaryToneBFreq];
-  }
-  
-  // Check completion: finished if max steps reached or if range is narrower than 20 Hz
-  if (binaryCurrentStep >= binaryMaxSteps || (binaryCurrentRange[1] - binaryCurrentRange[0]) < 20) {
-    const finalFreq = Math.round(getLogMidpoint(binaryCurrentRange[0], binaryCurrentRange[1]) * 10) / 10;
-    showBinaryResult(finalFreq);
+  if (j < N - 1) {
+    mapperAdjacentGradients[j] = value;
   } else {
-    binaryCurrentStep++;
-    updateBinarySearchStep();
+    mapperDistance2Gradients[j - (N - 1)] = value;
+  }
+  
+  if (j >= totalSteps - 1) {
+    finishMapper();
+  } else {
+    mapperCurrentStep++;
+    updateMapperStep();
   }
 }
 
-function cancelBinarySearch() {
-  binarySearchActive = false;
+function cancelMapper() {
+  mapperActive = false;
+  stopAlternateTimer();
   
-  document.getElementById('binaryStartView').style.display = 'block';
-  document.getElementById('binaryActiveView').style.display = 'none';
-  document.getElementById('binaryResultView').style.display = 'none';
+  document.getElementById('mapperStartView').style.display = 'block';
+  document.getElementById('mapperActiveView').style.display = 'none';
+  document.getElementById('mapperResultView').style.display = 'none';
   
-  // Rebuild graph to normal mode
   rebuildAudioGraph();
   drawChart();
 }
 
-function showBinaryResult(freq) {
-  binarySearchActive = false;
+function finishMapper() {
+  mapperActive = false;
+  stopAlternateTimer();
   
-  document.getElementById('binaryActiveView').style.display = 'none';
-  document.getElementById('binaryResultView').style.display = 'block';
-  document.getElementById('binaryResultFreq').innerText = Math.round(freq);
+  const N = mapperNumPoints;
   
-  activeFreq = freq;
-  updateFrequencyDisplay();
+  // Gauss-Seidel Solver for overdetermined relative loudness mapping
+  let L = new Array(N).fill(0);
+  // Initial estimate by integrating adjacent gradients
+  for (let i = 0; i < N - 1; i++) {
+    L[i+1] = L[i] + mapperAdjacentGradients[i];
+  }
   
-  // Stop multi-tone and revert to single sine for the final frequency
-  isMultiToneEnabled = false;
-  const mtToggle = document.getElementById('multiToneToggle');
-  if (mtToggle) mtToggle.checked = false;
+  // Create connection lists: L_k - L_j = diff
+  const connections = Array.from({ length: N }, () => []);
+  for (let i = 0; i < N - 1; i++) {
+    const diff = mapperAdjacentGradients[i];
+    connections[i].push({ neighbor: i+1, diff: -diff });
+    connections[i+1].push({ neighbor: i, diff: diff });
+  }
+  for (let i = 0; i < N - 2; i++) {
+    const diff = mapperDistance2Gradients[i];
+    connections[i].push({ neighbor: i+2, diff: -diff });
+    connections[i+2].push({ neighbor: i, diff: diff });
+  }
   
-  rebuildAudioGraph();
-  syncActiveFrequency();
-  drawChart();
+  // Gauss-Seidel relaxation optimization
+  for (let iter = 0; iter < 300; iter++) {
+    for (let k = 1; k < N; k++) {
+      let sum = 0;
+      const list = connections[k];
+      for (let c of list) {
+        sum += L[c.neighbor] + c.diff;
+      }
+      L[k] = sum / list.length;
+    }
+  }
+  
+  mapperLoudness = L;
+  
+  // Shift values so that minimum is exactly 0 (makes bars start at baseline)
+  const minL = Math.min(...mapperLoudness);
+  mapperLoudness = mapperLoudness.map(val => val - minL);
+  
+  const maxL = Math.max(...mapperLoudness);
+  
+  document.getElementById('mapperActiveView').style.display = 'none';
+  document.getElementById('mapperResultView').style.display = 'block';
+  
+  // Identify local peaks and valleys
+  const peaks = [];
+  const valleys = [];
+  
+  for (let i = 0; i < mapperNumPoints; i++) {
+    const val = mapperLoudness[i];
+    const prev = (i > 0) ? mapperLoudness[i-1] : -Infinity;
+    const next = (i < mapperNumPoints - 1) ? mapperLoudness[i+1] : -Infinity;
+    
+    const prevMin = (i > 0) ? mapperLoudness[i-1] : Infinity;
+    const nextMin = (i < mapperNumPoints - 1) ? mapperLoudness[i+1] : Infinity;
+    
+    let isPeak = false;
+    let isValley = false;
+    
+    if (mapperNumPoints > 1) {
+      if (i === 0) {
+        if (val > next) isPeak = true;
+        if (val < nextMin) isValley = true;
+      } else if (i === mapperNumPoints - 1) {
+        if (val > prev) isPeak = true;
+        if (val < prevMin) isValley = true;
+      } else {
+        if (val > prev && val > next) isPeak = true;
+        if (val < prev && val < next) isValley = true;
+      }
+    }
+    
+    if (isPeak) peaks.push(i);
+    if (isValley) valleys.push(i);
+  }
+  
+  renderMapperChart(peaks, valleys, maxL);
 }
 
-function createBinaryFilter() {
-  const filter = createFilter(activeFreq, 0, 3.0); // Create with 0dB gain and standard Q=3
+function renderMapperChart(peaks, valleys, maxL) {
+  const chartContainer = document.getElementById('mapperResultChart');
+  if (!chartContainer) return;
+  
+  chartContainer.innerHTML = '';
+  
+  for (let i = 0; i < mapperNumPoints; i++) {
+    const freq = mapperFrequencies[i];
+    const val = mapperLoudness[i];
+    
+    // Scale down bars slightly to make room for labels and buttons inside 210px container
+    const heightPct = (maxL > 0) ? (val / maxL) * 60 + 10 : 50;
+    
+    const wrapper = document.createElement('div');
+    wrapper.className = 'mapper-chart-bar-wrapper';
+    
+    let badgeText = '';
+    const isPeak = peaks.includes(i);
+    const isValley = valleys.includes(i);
+    const isPeakOrValley = isPeak || isValley;
+    
+    if (isPeak) {
+      wrapper.classList.add('peak');
+      badgeText = 'Peak';
+    } else if (isValley) {
+      wrapper.classList.add('valley');
+      badgeText = 'Valley';
+    }
+    
+    wrapper.innerHTML = `
+      ${badgeText ? `<span class="mapper-chart-badge">${badgeText}</span>` : ''}
+      <div class="mapper-chart-bar" style="height: ${heightPct}%;"></div>
+      <span class="mapper-chart-label">${Math.round(freq)}</span>
+      <button class="mapper-bar-filter-btn" 
+              style="visibility: ${isPeakOrValley ? 'visible' : 'hidden'}; pointer-events: ${isPeakOrValley ? 'auto' : 'none'};"
+              title="Add filter at ${Math.round(freq)} Hz">
+        +
+      </button>
+    `;
+    
+    wrapper.addEventListener('click', () => {
+      document.querySelectorAll('.mapper-chart-bar-wrapper').forEach(w => w.classList.remove('active'));
+      wrapper.classList.add('active');
+      
+      activeFreq = freq;
+      updateFrequencyDisplay();
+      
+      isMultiToneEnabled = false;
+      const mtToggle = document.getElementById('multiToneToggle');
+      if (mtToggle) mtToggle.checked = false;
+      
+      rebuildAudioGraph();
+      syncActiveFrequency();
+      drawChart();
+    });
+    
+    // Wire up filter button click
+    if (isPeakOrValley) {
+      const filterBtn = wrapper.querySelector('.mapper-bar-filter-btn');
+      if (filterBtn) {
+        filterBtn.addEventListener('click', (e) => {
+          e.stopPropagation(); // Stop click from selecting/activating the bar wrapper
+          createMapperFilter(freq, isPeak);
+          filterBtn.disabled = true;
+          filterBtn.innerText = '✓';
+          filterBtn.classList.add('created');
+        });
+      }
+    }
+    
+    chartContainer.appendChild(wrapper);
+  }
+}
+
+function createMapperFilter(freq, isPeak) {
+  // Create with 0dB gain and standard Q=3
+  const filter = createFilter(freq, 0, 3.0);
   activeFilterId = filter.id;
   
   updateFiltersTable();
   drawChart();
   updateApoExport();
-  
-  // Exit wizard
-  cancelBinarySearch();
 }
 
 // ----------------------------------------------------
@@ -1080,7 +1288,7 @@ function createBinaryFilter() {
 let lastSweepTime = 0;
 
 function updateSweep(time) {
-  if (binarySearchActive) {
+  if (mapperActive) {
     lastSweepTime = time;
     requestAnimationFrame(updateSweep);
     return;
@@ -1130,7 +1338,7 @@ function updateSweep(time) {
 
 // Handle global key events
 window.addEventListener('keydown', (e) => {
-  if (binarySearchActive && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 's', 'W', 'S'].includes(e.key)) {
+  if (mapperActive && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 's', 'W', 'S'].includes(e.key)) {
     e.preventDefault();
     return;
   }
@@ -1181,7 +1389,7 @@ window.addEventListener('keyup', (e) => {
 let isDraggingChart = false;
 
 function handleChartInteraction(e) {
-  if (binarySearchActive) return;
+  if (mapperActive) return;
 
   const rect = canvas.getBoundingClientRect();
   const x = e.clientX - rect.left;
@@ -1320,8 +1528,8 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById(tabId).classList.add('active');
       activeTab = tabId;
       
-      if (tabId !== 'tab-binary' && binarySearchActive) {
-        cancelBinarySearch();
+      if (tabId !== 'tab-mapper' && mapperActive) {
+        cancelMapper();
       }
     });
   });
@@ -1364,29 +1572,52 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
   
-  // Binary Wizard setup
-  const startBinaryBtn = document.getElementById('startBinaryBtn');
-  const chooseABtn = document.getElementById('chooseABtn');
-  const chooseEqualBtn = document.getElementById('chooseEqualBtn');
-  const chooseBBtn = document.getElementById('chooseBBtn');
-  const playToneABtn = document.getElementById('playToneABtn');
-  const playToneBBtn = document.getElementById('playToneBBtn');
-  const cancelBinaryBtn = document.getElementById('cancelBinaryBtn');
-  const createBinaryFilterBtn = document.getElementById('createBinaryFilterBtn');
-  const restartBinaryBtn = document.getElementById('restartBinaryBtn');
+  // Resonance Mapper Setup
+  const startMapperBtn = document.getElementById('startMapperBtn');
+  const mapperChooseMuchABtn = document.getElementById('mapperChooseMuchABtn');
+  const mapperChooseABtn = document.getElementById('mapperChooseABtn');
+  const mapperChooseEqualBtn = document.getElementById('mapperChooseEqualBtn');
+  const mapperChooseBBtn = document.getElementById('mapperChooseBBtn');
+  const mapperChooseMuchBBtn = document.getElementById('mapperChooseMuchBBtn');
+  const playMapperToneABtn = document.getElementById('playMapperToneABtn');
+  const playMapperToneBBtn = document.getElementById('playMapperToneBBtn');
+  const cancelMapperBtn = document.getElementById('cancelMapperBtn');
+  const restartMapperBtn = document.getElementById('restartMapperBtn');
+  const mapperAutoAlternate = document.getElementById('mapperAutoAlternate');
   
-  if (startBinaryBtn) startBinaryBtn.addEventListener('click', startBinarySearch);
-  if (chooseABtn) chooseABtn.addEventListener('click', () => chooseBinaryOption('A'));
-  if (chooseEqualBtn) chooseEqualBtn.addEventListener('click', () => chooseBinaryOption('Equal'));
-  if (chooseBBtn) chooseBBtn.addEventListener('click', () => chooseBinaryOption('B'));
-  if (playToneABtn) playToneABtn.addEventListener('click', () => selectBinaryTone('A'));
-  if (playToneBBtn) playToneBBtn.addEventListener('click', () => selectBinaryTone('B'));
-  if (cancelBinaryBtn) cancelBinaryBtn.addEventListener('click', cancelBinarySearch);
-  if (createBinaryFilterBtn) createBinaryFilterBtn.addEventListener('click', createBinaryFilter);
-  if (restartBinaryBtn) restartBinaryBtn.addEventListener('click', () => {
-    document.getElementById('binaryStartView').style.display = 'block';
-    document.getElementById('binaryResultView').style.display = 'none';
+  if (startMapperBtn) startMapperBtn.addEventListener('click', startMapper);
+  if (mapperChooseMuchABtn) mapperChooseMuchABtn.addEventListener('click', () => chooseMapperGradient(-2));
+  if (mapperChooseABtn) mapperChooseABtn.addEventListener('click', () => chooseMapperGradient(-1));
+  if (mapperChooseEqualBtn) mapperChooseEqualBtn.addEventListener('click', () => chooseMapperGradient(0));
+  if (mapperChooseBBtn) mapperChooseBBtn.addEventListener('click', () => chooseMapperGradient(1));
+  if (mapperChooseMuchBBtn) mapperChooseMuchBBtn.addEventListener('click', () => chooseMapperGradient(2));
+  
+  if (playMapperToneABtn) playMapperToneABtn.addEventListener('click', () => {
+    if (mapperAutoAlternate) mapperAutoAlternate.checked = false;
+    stopAlternateTimer();
+    selectMapperTone('A');
   });
+  if (playMapperToneBBtn) playMapperToneBBtn.addEventListener('click', () => {
+    if (mapperAutoAlternate) mapperAutoAlternate.checked = false;
+    stopAlternateTimer();
+    selectMapperTone('B');
+  });
+  
+  if (cancelMapperBtn) cancelMapperBtn.addEventListener('click', cancelMapper);
+  if (restartMapperBtn) restartMapperBtn.addEventListener('click', () => {
+    document.getElementById('mapperStartView').style.display = 'block';
+    document.getElementById('mapperResultView').style.display = 'none';
+  });
+  
+  if (mapperAutoAlternate) {
+    mapperAutoAlternate.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        startAlternateTimer();
+      } else {
+        stopAlternateTimer();
+      }
+    });
+  }
   
   requestAnimationFrame(updateSweep);
 });

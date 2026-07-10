@@ -63,7 +63,7 @@ body {
 }
 
 .app-container {
-  max-width: 1400px;
+  max-width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -1056,3 +1056,191 @@ body {
 .m-bottom { margin-bottom: 1rem; }
 .m-top { margin-top: 1rem; }
 .m-left { margin-left: 0.5rem; }
+
+/* ====================================================
+   Resonance Mapper Custom Styles
+   ==================================================== */
+.mapper-actions {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.choice-btn {
+  font-size: 0.72rem !important;
+  padding: 8px 1px !important;
+  text-align: center;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+.mapper-result-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.mapper-result-title svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.mapper-result-title h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* Vertical Bar Chart (Comparison Map) */
+.mapper-chart-container {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 1.5rem 0.75rem 0.5rem 0.75rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 210px;
+  margin-bottom: 1.25rem;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.5);
+  position: relative;
+}
+
+.mapper-chart-bar-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  height: 100%;
+  justify-content: flex-end;
+  cursor: pointer;
+  position: relative;
+}
+
+.mapper-chart-bar {
+  width: 55%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.4s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s, border-color 0.2s;
+  position: relative;
+  min-height: 4px; /* Ensure 0 level has a small baseline */
+}
+
+.mapper-chart-bar-wrapper:hover .mapper-chart-bar {
+  background: rgba(var(--accent-cyan-rgb), 0.2);
+  border-color: var(--accent-cyan);
+}
+
+.mapper-chart-bar-wrapper.active .mapper-chart-bar {
+  background: rgba(var(--accent-cyan-rgb), 0.35);
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 10px rgba(var(--accent-cyan-rgb), 0.3);
+}
+
+.mapper-chart-bar-wrapper.peak .mapper-chart-bar {
+  background: rgba(var(--accent-orange-rgb), 0.2);
+  border-color: var(--accent-orange);
+}
+
+.mapper-chart-bar-wrapper.peak:hover .mapper-chart-bar {
+  background: rgba(var(--accent-orange-rgb), 0.3);
+}
+
+.mapper-chart-bar-wrapper.peak.active .mapper-chart-bar {
+  background: rgba(var(--accent-orange-rgb), 0.4);
+  border-color: var(--accent-orange);
+  box-shadow: 0 0 12px rgba(var(--accent-orange-rgb), 0.4);
+}
+
+.mapper-chart-bar-wrapper.valley .mapper-chart-bar {
+  background: rgba(var(--accent-purple-rgb), 0.15);
+  border-color: var(--accent-purple);
+}
+
+.mapper-chart-bar-wrapper.valley:hover .mapper-chart-bar {
+  background: rgba(var(--accent-purple-rgb), 0.25);
+}
+
+.mapper-chart-bar-wrapper.valley.active .mapper-chart-bar {
+  background: rgba(var(--accent-purple-rgb), 0.3);
+  border-color: var(--accent-purple);
+  box-shadow: 0 0 10px rgba(var(--accent-purple-rgb), 0.3);
+}
+
+.mapper-chart-label {
+  font-size: 0.65rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  margin-top: 6px;
+  text-align: center;
+  pointer-events: none;
+  transition: color 0.2s;
+}
+
+.mapper-chart-bar-wrapper:hover .mapper-chart-label,
+.mapper-chart-bar-wrapper.active .mapper-chart-label {
+  color: var(--text-main);
+}
+
+.mapper-chart-badge {
+  position: absolute;
+  top: -18px;
+  font-size: 0.52rem;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  pointer-events: none;
+}
+
+.mapper-chart-bar-wrapper.peak .mapper-chart-badge {
+  background: var(--accent-orange);
+  color: var(--text-dark);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+
+.mapper-chart-bar-wrapper.valley .mapper-chart-badge {
+  background: var(--accent-purple);
+  color: #ffffff;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+
+/* Custom inline + filter button below bar */
+.mapper-bar-filter-btn {
+  margin-top: 6px;
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.mapper-bar-filter-btn:hover {
+  background: rgba(0, 242, 254, 0.2);
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+  box-shadow: 0 0 8px rgba(var(--accent-cyan-rgb), 0.4);
+}
+
+.mapper-bar-filter-btn.created {
+  background: rgba(0, 230, 118, 0.2);
+  border-color: var(--accent-green);
+  color: var(--accent-green);
+  cursor: default;
+}

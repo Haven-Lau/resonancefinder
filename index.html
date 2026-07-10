@@ -74,110 +74,22 @@
           </div>
         </div>
 
-        <!-- Sweep Assist Panel -->
-        <div class="glass-card card-sweep-assist">
+        <!-- Export & Share Card -->
+        <div class="glass-card card-export">
           <div class="card-header">
-            <i data-lucide="sparkles" class="card-header-icon text-orange"></i>
-            <h2>Sweep Assist Panel</h2>
+            <i data-lucide="download" class="card-header-icon text-green"></i>
+            <h2>Export PEQ Profile</h2>
           </div>
-          
-          <div class="assist-tabs">
-            <button class="tab-btn active" data-tab="tab-multitone">Multi-Tone</button>
-            <button class="tab-btn" data-tab="tab-binary">Binary Search</button>
-          </div>
-          
-          <div class="tab-content active" id="tab-multitone">
-            <p class="tab-desc">Play multiple sine waves at the same time to scan wider ranges, then solo individual tones to isolate peaks.</p>
-            <div class="toggle-container m-bottom">
-              <label class="toggle-switch">
-                <input type="checkbox" id="multiToneToggle">
-                <span class="toggle-slider"></span>
-              </label>
-              <span class="toggle-label">Enable Multi-Tone Mode</span>
-            </div>
-            <div class="form-group m-bottom">
-              <label class="control-label">Number of Tones</label>
-              <select id="multiToneCount" class="custom-select">
-                <option value="3">3 Tones</option>
-                <option value="5" selected>5 Tones</option>
-              </select>
-            </div>
-            <div class="slider-group m-bottom">
-              <div class="slider-header">
-                <span class="slider-label">Spacing</span>
-                <span class="slider-value" id="multiToneSpacingVal">1/6 Octave</span>
-              </div>
-              <input type="range" id="multiToneSpacingSlider" min="1" max="4" value="2" class="custom-slider">
-            </div>
-            <div class="solo-buttons-group">
-              <label class="control-label">Tone Solos (Select one to isolate & set active)</label>
-              <div class="solo-buttons-container" id="soloButtonsContainer">
-                <!-- Dynamically populated -->
-              </div>
-            </div>
-          </div>
-          
-          <div class="tab-content" id="tab-binary">
-            <p class="tab-desc">Logarithmic bisection wizard. Pinpoints treble resonances in 5-6 simple comparison choices.</p>
-            
-            <div id="binaryStartView">
-              <div class="form-row">
-                <div class="form-group">
-                  <label class="control-label">Min Freq (Hz)</label>
-                  <input type="number" id="binaryMinFreq" class="custom-input" value="4000" min="20" max="20000">
-                </div>
-                <div class="form-group">
-                  <label class="control-label">Max Freq (Hz)</label>
-                  <input type="number" id="binaryMaxFreq" class="custom-input" value="10000" min="20" max="20000">
-                </div>
-              </div>
-              <button id="startBinaryBtn" class="btn btn-primary btn-glow btn-full m-top">
-                <i data-lucide="play-circle"></i> Start Search Wizard
+          <p class="export-desc">Copy this profile directly into Equalizer APO, Peace EQ, or autoEQ-compatible programs.</p>
+          <div class="export-container">
+            <textarea id="apoConfigOutput" readonly class="apo-output-textarea" placeholder="Equalizer APO configuration will appear here once filters are created..."></textarea>
+            <div class="export-actions">
+              <button id="copyApoBtn" class="btn btn-secondary btn-sm btn-action">
+                <i data-lucide="copy" class="btn-icon"></i> Copy APO Config
               </button>
-            </div>
-            
-            <div id="binaryActiveView" style="display: none;">
-              <div class="wizard-progress-container">
-                <div class="wizard-progress-bar">
-                  <div class="wizard-progress-fill" id="binaryProgressFill" style="width: 10%;"></div>
-                </div>
-                <div class="wizard-step-info" id="binaryStepInfo">Step 1 of 6</div>
-              </div>
-              
-              <div class="wizard-comparison-box">
-                <div class="comp-buttons">
-                  <button id="playToneABtn" class="btn btn-secondary comp-btn">A: <span id="toneAFreqVal">4800</span>Hz</button>
-                  <button id="playToneBBtn" class="btn btn-secondary comp-btn">B: <span id="toneBFreqVal">8200</span>Hz</button>
-                </div>
-                <p class="comp-label">Compare A and B, select which is louder/more resonant:</p>
-              </div>
-              
-              <div class="wizard-actions">
-                <button id="chooseABtn" class="btn btn-primary btn-glow">A is Louder</button>
-                <button id="chooseEqualBtn" class="btn btn-secondary">Equal</button>
-                <button id="chooseBBtn" class="btn btn-primary btn-glow">B is Louder</button>
-              </div>
-              
-              <button id="cancelBinaryBtn" class="btn btn-danger-text btn-sm btn-full m-top">
-                Cancel Search
+              <button id="exportJsonBtn" class="btn btn-secondary btn-sm btn-action">
+                <i data-lucide="file-json" class="btn-icon"></i> Export JSON
               </button>
-            </div>
-            
-            <div id="binaryResultView" style="display: none;">
-              <div class="result-box">
-                <i data-lucide="check-circle" class="result-icon text-green"></i>
-                <h3>Resonance Located!</h3>
-                <div class="result-freq"><span id="binaryResultFreq">7200</span> Hz</div>
-                <p>We found a peak around this frequency based on your answers.</p>
-              </div>
-              <div class="result-actions m-top">
-                <button id="createBinaryFilterBtn" class="btn btn-primary btn-glow btn-full">
-                  Create Filter at this Freq
-                </button>
-                <button id="restartBinaryBtn" class="btn btn-secondary btn-full m-top">
-                  Start New Search
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -239,6 +151,128 @@
           </div>
         </div>
 
+        <!-- Sweep Assist Panel -->
+        <div class="glass-card card-sweep-assist">
+          <div class="card-header">
+            <i data-lucide="sparkles" class="card-header-icon text-orange"></i>
+            <h2>Sweep Assist Panel</h2>
+          </div>
+          
+          <div class="assist-tabs">
+            <button class="tab-btn active" data-tab="tab-multitone">Multi-Tone</button>
+            <button class="tab-btn" data-tab="tab-mapper">Resonance Mapper</button>
+          </div>
+          
+          <div class="tab-content active" id="tab-multitone">
+            <p class="tab-desc">Play multiple sine waves at the same time to scan wider ranges, then solo individual tones to isolate peaks.</p>
+            <div class="toggle-container m-bottom">
+              <label class="toggle-switch">
+                <input type="checkbox" id="multiToneToggle">
+                <span class="toggle-slider"></span>
+              </label>
+              <span class="toggle-label">Enable Multi-Tone Mode</span>
+            </div>
+            <div class="form-group m-bottom">
+              <label class="control-label">Number of Tones</label>
+              <select id="multiToneCount" class="custom-select">
+                <option value="3">3 Tones</option>
+                <option value="5" selected>5 Tones</option>
+              </select>
+            </div>
+            <div class="slider-group m-bottom">
+              <div class="slider-header">
+                <span class="slider-label">Spacing</span>
+                <span class="slider-value" id="multiToneSpacingVal">1/6 Octave</span>
+              </div>
+              <input type="range" id="multiToneSpacingSlider" min="1" max="4" value="2" class="custom-slider">
+            </div>
+            <div class="solo-buttons-group">
+              <label class="control-label">Tone Solos (Select one to isolate & set active)</label>
+              <div class="solo-buttons-container" id="soloButtonsContainer">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+          </div>
+          
+          <div class="tab-content" id="tab-mapper">
+            <p class="tab-desc">Contour Sweep Mapper. Compares adjacent tones and integrates relative loudness to map your headphone response.</p>
+            
+            <div id="mapperStartView">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="control-label">Min Freq (Hz)</label>
+                  <input type="number" id="mapperMinFreq" class="custom-input" value="4000" min="20" max="20000">
+                </div>
+                <div class="form-group">
+                  <label class="control-label">Max Freq (Hz)</label>
+                  <input type="number" id="mapperMaxFreq" class="custom-input" value="10000" min="20" max="20000">
+                </div>
+              </div>
+              <div class="form-group m-top">
+                <label class="control-label">Sweep Resolution (Test Points)</label>
+                <input type="number" id="mapperNumPoints" class="custom-input" value="8" min="4" max="15">
+              </div>
+              <button id="startMapperBtn" class="btn btn-primary btn-glow btn-full m-top">
+                <i data-lucide="play-circle"></i> Start Sweep Mapper
+              </button>
+            </div>
+            
+            <div id="mapperActiveView" style="display: none;">
+              <div class="wizard-progress-container">
+                <div class="wizard-progress-bar">
+                  <div class="wizard-progress-fill" id="mapperProgressFill" style="width: 10%;"></div>
+                </div>
+                <div class="wizard-step-info" id="mapperStepInfo">Step 1 of 7</div>
+              </div>
+              
+              <div class="wizard-comparison-box">
+                <div class="toggle-container m-bottom">
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="mapperAutoAlternate" checked>
+                    <span class="toggle-slider"></span>
+                  </label>
+                  <span class="toggle-label" style="font-size: 0.8rem;">Auto-Alternate (800ms)</span>
+                </div>
+                <div class="comp-buttons">
+                  <button id="playMapperToneABtn" class="btn btn-secondary comp-btn">Tone A: <span id="mapperToneAFreqVal">4800</span>Hz</button>
+                  <button id="playMapperToneBBtn" class="btn btn-secondary comp-btn">Tone B: <span id="mapperToneBFreqVal">5600</span>Hz</button>
+                </div>
+                <p class="comp-label">Compare tones and select the loudness difference:</p>
+              </div>
+              
+              <div class="mapper-actions">
+                <button id="mapperChooseMuchABtn" class="btn btn-secondary choice-btn" title="Tone A is much louder">A ++</button>
+                <button id="mapperChooseABtn" class="btn btn-secondary choice-btn" title="Tone A is slightly louder">A +</button>
+                <button id="mapperChooseEqualBtn" class="btn btn-secondary choice-btn" title="Both tones sound equal">Equal</button>
+                <button id="mapperChooseBBtn" class="btn btn-secondary choice-btn" title="Tone B is slightly louder">B +</button>
+                <button id="mapperChooseMuchBBtn" class="btn btn-secondary choice-btn" title="Tone B is much louder">B ++</button>
+              </div>
+              
+              <button id="cancelMapperBtn" class="btn btn-danger-text btn-sm btn-full m-top">
+                Cancel Sweep
+              </button>
+            </div>
+            
+            <div id="mapperResultView" style="display: none;">
+              <div class="mapper-result-title">
+                <i data-lucide="line-chart" class="text-cyan"></i>
+                <h3>Comparison Map</h3>
+              </div>
+              
+              <!-- Custom Visualizer Map Container -->
+              <div id="mapperResultChart" class="mapper-chart-container"></div>
+              
+
+              
+              <div class="result-actions m-top">
+                <button id="restartMapperBtn" class="btn btn-secondary btn-full">
+                  Restart Sweep
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Filters Table Card -->
         <div class="glass-card card-filters">
           <div class="card-header filter-list-header">
@@ -272,26 +306,6 @@
                 </tr>
               </tbody>
             </table>
-          </div>
-        </div>
-
-        <!-- Export & Share Card -->
-        <div class="glass-card card-export">
-          <div class="card-header">
-            <i data-lucide="download" class="card-header-icon text-green"></i>
-            <h2>Export PEQ Profile</h2>
-          </div>
-          <p class="export-desc">Copy this profile directly into Equalizer APO, Peace EQ, or autoEQ-compatible programs.</p>
-          <div class="export-container">
-            <textarea id="apoConfigOutput" readonly class="apo-output-textarea" placeholder="Equalizer APO configuration will appear here once filters are created..."></textarea>
-            <div class="export-actions">
-              <button id="copyApoBtn" class="btn btn-secondary btn-sm btn-action">
-                <i data-lucide="copy" class="btn-icon"></i> Copy APO Config
-              </button>
-              <button id="exportJsonBtn" class="btn btn-secondary btn-sm btn-action">
-                <i data-lucide="file-json" class="btn-icon"></i> Export JSON
-              </button>
-            </div>
           </div>
         </div>
       </section>
